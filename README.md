@@ -4,6 +4,17 @@ Turn a folder of raw video clips (engines, instruments, pets, tools, voice memos
 
 ClipSynth scans your footage for pitched audio segments, lets you quickly approve or adjust them in a local web UI, and stitches them together in sync with any `.mid` file.
 
+## Screenshots
+
+### Rendered output (with live note & mini piano HUD)
+![Rendered output with note and piano HUD](docs/render_preview.png)
+
+### Clip validator UI
+![ClipSynth Validate Clips UI](docs/ui_validator.png)
+
+### Render studio UI
+![ClipSynth Render Studio UI](docs/ui_render_studio.png)
+
 ## How it works
 
 1. **Extract (`extract`)**: Scans a video file or folder (read-only), high-pass filters low-end rumble, runs `librosa.pyin` pitch detection in chunks, and cuts short web previews into `workspace/previews/`.
