@@ -18,6 +18,8 @@ from .validator_app import run_validator
 def _cmd_extract(args: argparse.Namespace) -> None:
     cfg = ExtractConfig(
         highpass_hz=args.highpass,
+        fmin_hz=args.min_hz,
+        fmax_hz=args.max_hz,
         skip_start_sec=args.skip_start,
         skip_end_sec=args.skip_end,
         use_lrf_proxy=not args.no_lrf_proxy,
@@ -167,6 +169,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_ext.add_argument("--videos", default="videos", help="Video file or folder (default: videos)")
     p_ext.add_argument("--workspace", default="workspace", help="Workspace folder (default: workspace)")
     p_ext.add_argument("--highpass", type=float, default=100.0, help="High-pass filter Hz to reduce low-end rumble")
+    p_ext.add_argument("--min-hz", type=float, default=65.0, help="Min pitch Hz to detect (e.g. 450 to hunt only high notes C5+)")
+    p_ext.add_argument("--max-hz", type=float, default=1200.0, help="Max pitch Hz to detect (default: 1200)")
     p_ext.add_argument("--skip-start", type=float, default=30.0, help="Skip first N seconds of each video (default: 30)")
     p_ext.add_argument("--skip-end", type=float, default=30.0, help="Skip last N seconds of each video (default: 30)")
     p_ext.add_argument("--no-lrf-proxy", action="store_true", help="Always read full MP4 instead of sibling .LRF proxy")

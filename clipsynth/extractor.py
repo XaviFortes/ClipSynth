@@ -211,11 +211,11 @@ def analyze_video(
         if len(chunk) < int(cfg.window_sec * sr):
             continue
         chunk_offset = skip_start + (s_idx / sr)
-        # Pass 1: standard band (catches low & mid notes)
-        raw_candidates.extend(_scan_audio_chunk(chunk, sr, chunk_offset, global_peak, cfg))
-        # Pass 2: high-pass band > 250 Hz (cuts wind buffeting so high-pitched / high-RPM notes register)
-        if len(chunk) > 32:
-            hi_chunk = filtfilt(b_hi, a_hi, chunk.astype(np.float64)).astype(np.float32)
+        if cfg.fmin_hz >= 250.0:
+            # Focused high-pitch scan: high-pass near fmin_hz and ignore floor-clamped frames
+            hp_cut = max(100.0, cfg.fmin_hz * 0.92)
+            b_custom, a_custom = butter(3, min(hp_cut / nyq, 0.9), btype="high")
+            hi_chunk = filtfilt(b_custom, a_custom, chunk.astype(np.float64)).astype(np.float32) if len(chunk) > 32 else chunk
             raw_candidates.extend(
                 _scan_audio_chunk(
                     hi_chunk,
@@ -223,11 +223,29 @@ def analyze_video(
                     chunk_offset,
                     global_peak,
                     cfg,
-                    fmin_override=250.0,
-                    fmax_override=max(1800.0, cfg.fmax_hz),
-                    ignore_floor_hz=260.0,
+                    fmin_override=cfg.fmin_hz,
+                    fmax_override=max(2400.0, cfg.fmax_hz),
+                    ignore_floor_hz=cfg.fmin_hz * 1.04,
                 )
             )
+        else:
+            # Pass 1: standard band (catches low & mid notes)
+            raw_candidates.extend(_scan_audio_chunk(chunk, sr, chunk_offset, global_peak, cfg))
+            # Pass 2: high-pass band > 250 Hz (cuts wind buffeting so high-pitched / high-RPM notes register)
+            if len(chunk) > 32:
+                hi_chunk = filtfilt(b_hi, a_hi, chunk.astype(np.float64)).astype(np.float32)
+                raw_candidates.extend(
+                    _scan_audio_chunk(
+                        hi_chunk,
+                        sr,
+                        chunk_offset,
+                        global_peak,
+                        cfg,
+                        fmin_override=250.0,
+                        fmax_override=max(1800.0, cfg.fmax_hz),
+                        ignore_floor_hz=260.0,
+                    )
+                )
 
     # Pitch-diverse non-maximum suppression:
     # Spread picks across all detected notes so steady low-RPM cruising doesn't crowd out high-RPM revs!
