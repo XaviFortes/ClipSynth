@@ -33,6 +33,7 @@ def _cmd_extract(args: argparse.Namespace) -> None:
         workspace=Path(args.workspace),
         cfg=cfg,
         force=args.force,
+        rescan=args.rescan,
         limit=args.limit,
     )
 
@@ -182,6 +183,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ext.add_argument("--min-tonality", type=float, default=0.22, help="Min tonality (0..1, filters broadband noise)")
     p_ext.add_argument("--max-per-video", type=int, default=36, help="Max candidate clips per video")
     p_ext.add_argument("--force", action="store_true", help="Rescan all videos and reset library.json")
+    p_ext.add_argument("--rescan", action="store_true", help="Rescan already-scanned videos and append new clips without erasing kept ones")
     p_ext.set_defaults(func=_cmd_extract)
 
     # validate / studio

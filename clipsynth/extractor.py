@@ -9,6 +9,7 @@ from typing import Any
 
 import librosa
 import numpy as np
+from scipy.signal import butter, filtfilt
 import soundfile as sf
 
 from .config import ExtractConfig
@@ -34,10 +35,15 @@ def _scan_audio_chunk(
     chunk_offset_sec: float,
     global_peak: float,
     cfg: ExtractConfig,
+    fmin_override: float | None = None,
+    fmax_override: float | None = None,
+    ignore_floor_hz: float = 0.0,
 ) -> list[dict[str, Any]]:
     """Run pitch + tonality windowing on a single audio chunk."""
     hop_length = 512
     frame_length = 2048
+    fmin = fmin_override if fmin_override is not None else cfg.fmin_hz
+    fmax = fmax_override if fmax_override is not None else cfg.fmax_hz
 
     rms = librosa.feature.rms(y=y, frame_length=frame_length, hop_length=hop_length)[0]
     if float(np.max(rms)) < cfg.min_rms:
@@ -50,8 +56,8 @@ def _scan_audio_chunk(
 
     f0, voiced_flag, voiced_prob = librosa.pyin(
         y,
-        fmin=cfg.fmin_hz,
-        fmax=cfg.fmax_hz,
+        fmin=fmin,
+        fmax=fmax,
         sr=sr,
         frame_length=frame_length,
         hop_length=hop_length,
@@ -81,6 +87,8 @@ def _scan_audio_chunk(
 
         win_f0 = f0[start_f:end_f]
         win_voiced = voiced_flag[start_f:end_f] & np.isfinite(win_f0) & (win_f0 > 0)
+        if ignore_floor_hz > 0.0:
+            win_voiced = win_voiced & (win_f0 > ignore_floor_hz)
         voiced_ratio = float(np.mean(win_voiced))
         if voiced_ratio < cfg.min_voiced_ratio:
             continue
@@ -187,11 +195,14 @@ def analyze_video(
         wav_path.unlink(missing_ok=True)
         return []
 
-    # Process in 60-second chunks for low memory & responsive progress on long videos
+    # Process in 60-second chunks (dual-band: full band + 250 Hz high-pass anti-wind band)
     chunk_sec = 60.0
     chunk_samples = int(chunk_sec * sr)
     raw_candidates: list[dict[str, Any]] = []
     n_chunks = max(1, int(np.ceil(len(y) / chunk_samples)))
+
+    nyq = 0.5 * sr
+    b_hi, a_hi = butter(3, min(250.0 / nyq, 0.9), btype="high")
 
     for ci in range(n_chunks):
         s_idx = ci * chunk_samples
@@ -200,7 +211,23 @@ def analyze_video(
         if len(chunk) < int(cfg.window_sec * sr):
             continue
         chunk_offset = skip_start + (s_idx / sr)
+        # Pass 1: standard band (catches low & mid notes)
         raw_candidates.extend(_scan_audio_chunk(chunk, sr, chunk_offset, global_peak, cfg))
+        # Pass 2: high-pass band > 250 Hz (cuts wind buffeting so high-pitched / high-RPM notes register)
+        if len(chunk) > 32:
+            hi_chunk = filtfilt(b_hi, a_hi, chunk.astype(np.float64)).astype(np.float32)
+            raw_candidates.extend(
+                _scan_audio_chunk(
+                    hi_chunk,
+                    sr,
+                    chunk_offset,
+                    global_peak,
+                    cfg,
+                    fmin_override=250.0,
+                    fmax_override=max(1800.0, cfg.fmax_hz),
+                    ignore_floor_hz=260.0,
+                )
+            )
 
     # Pitch-diverse non-maximum suppression:
     # Spread picks across all detected notes so steady low-RPM cruising doesn't crowd out high-RPM revs!
@@ -238,8 +265,9 @@ def analyze_video(
     selected.sort(key=lambda c: c["start_sec"])
 
     clips: list[dict[str, Any]] = []
-    for idx, cand in enumerate(selected, start=1):
-        clip_id = f"{slug}_{vid_hash}_{idx:03d}"
+    for cand in selected:
+        ts_tag = int(round(cand["start_sec"] * 100))
+        clip_id = f"{slug}_{vid_hash}_t{ts_tag:06d}"
         preview_filename = f"{clip_id}.mp4"
         preview_path = previews_dir / preview_filename
 
@@ -273,6 +301,7 @@ def extract_folder(
     workspace: Path,
     cfg: ExtractConfig | None = None,
     force: bool = False,
+    rescan: bool = False,
     limit: int | None = None,
 ) -> dict[str, Any]:
     """Scan videos in videos_dir (read-only), extract candidate clips, and update library.json."""
@@ -298,15 +327,36 @@ def extract_folder(
             break
 
         resolved = str(video.resolve())
-        if resolved in scanned_set:
+        if resolved in scanned_set and not rescan:
             print(f"[{i}/{len(videos)}] Skipping already scanned: {video.name}")
             continue
 
         print(f"[{i}/{len(videos)}] Analyzing {video.name}...", flush=True)
         clips = analyze_video(video, workspace, cfg)
-        print(f"   -> Found {len(clips)} candidate clips.", flush=True)
+        if rescan:
+            # Keep existing validated clips untouched; only append newly discovered timestamps
+            existing_times = [
+                float(c["start_sec"])
+                for c in lib["clips"]
+                if c.get("source_video") == resolved
+            ]
+            existing_ids = {c["id"] for c in lib["clips"]}
+            fresh: list[dict[str, Any]] = []
+            for c in clips:
+                if any(abs(float(c["start_sec"]) - t) < 0.5 for t in existing_times):
+                    continue
+                # Ensure unique ID if rescanning
+                while c["id"] in existing_ids:
+                    c["id"] = c["id"] + "_r"
+                existing_ids.add(c["id"])
+                fresh.append(c)
+            clips = fresh
+
+        print(f"   -> Found {len(clips)} new candidate clips.", flush=True)
         lib["clips"].extend(clips)
-        lib["scanned_videos"].append(resolved)
+        if resolved not in scanned_set:
+            lib["scanned_videos"].append(resolved)
+            scanned_set.add(resolved)
         total_new += len(clips)
         processed_new += 1
         save_library(workspace, lib)
