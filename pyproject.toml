@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clipsynth"
+version = "0.1.0"
+description = "Turn a folder of video clips into a MIDI-playable video synthesizer"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.12",
+    "librosa>=0.10.2",
+    "soundfile>=0.12.1",
+    "mido>=1.3.2",
+    "imageio-ffmpeg>=0.5.1",
+    "flask>=3.0.0",
+    "pillow>=10.0.0",
+]
+
+[project.scripts]
+clipsynth = "clipsynth.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["clipsynth*"]
+
+[tool.setuptools.package-data]
+clipsynth = ["templates/*.html"]

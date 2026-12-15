@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClipSynth</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #181c26;
+      --panel-2: #202636;
+      --border: #2c3448;
+      --text: #eef2ff;
+      --muted: #9aa4bf;
+      --keep: #22c55e;
+      --reject: #ef4444;
+      --accent: #38bdf8;
+      --accent-2: #a855f7;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      font-weight: 700;
+      font-size: 1.15rem;
+      letter-spacing: 0.3px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .badge {
+      font-size: 0.75rem;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 3px 9px;
+      border-radius: 999px;
+      color: var(--accent);
+    }
+    .mode-switch {
+      display: flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px;
+      gap: 4px;
+    }
+    .mode-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 7px 16px;
+      border-radius: 7px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .mode-btn.active {
+      background: var(--accent);
+      color: #071019;
+    }
+    .tabs { display: flex; gap: 8px; }
+    .tab {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 7px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .tab.active {
+      background: var(--accent);
+      color: #09101a;
+      border-color: var(--accent);
+    }
+    main {
+      flex: 1;
+      max-width: 1160px;
+      width: 100%;
+      margin: 22px auto;
+      padding: 0 20px 34px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 20px;
+    }
+    .grid-render {
+      display: grid;
+      grid-template-columns: 1.05fr 1.25fr;
+      gap: 20px;
+    }
+    @media (max-width: 900px) {
+      .grid-2, .grid-render { grid-template-columns: 1fr; }
+    }
+    .hidden { display: none !important; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .video-wrap {
+      background: #05070a;
+      border-radius: 10px;
+      overflow: hidden;
+      aspect-ratio: 16 / 9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    video { width: 100%; height: 100%; object-fit: contain; }
+    .status-pill {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      background: rgba(15, 17, 23, 0.85);
+      border: 1px solid var(--border);
+    }
+    .status-kept { color: var(--keep); border-color: var(--keep); }
+    .status-rejected { color: var(--reject); border-color: var(--reject); }
+    .status-pending { color: var(--warn); border-color: var(--warn); }
+
+    .note-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .note-big { font-size: 2.3rem; font-weight: 800; color: var(--accent); line-height: 1; }
+    .note-sub { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+    .pitch-controls { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      transition: transform 0.05s ease, opacity 0.15s ease;
+    }
+    button:hover { opacity: 0.9; }
+    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-keep { background: var(--keep); color: #052e16; border-color: var(--keep); font-size: 1rem; padding: 12px 18px; flex: 1; }
+    .btn-reject { background: var(--reject); color: #fff; border-color: var(--reject); font-size: 1rem; padding: 12px 18px; flex: 1; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #fff;
+      border: none;
+      font-size: 1rem;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-weight: 700;
+    }
+    .actions { display: flex; gap: 12px; }
+    .meta-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; font-size: 0.85rem; }
+    .meta-item { background: var(--panel-2); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); }
+    .meta-label { color: var(--muted); font-size: 0.75rem; }
+    .meta-val { font-weight: 700; margin-top: 2px; word-break: break-all; }
+
+    .note-pills { display: flex; flex-wrap: wrap; gap: 6px; max-height: 180px; overflow-y: auto; }
+    .note-pill { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 4px 9px; font-size: 0.82rem; font-weight: 600; }
+    .note-pill span { color: var(--keep); margin-left: 4px; }
+    .shortcuts { font-size: 0.8rem; color: var(--muted); line-height: 1.7; }
+    kbd { background: var(--panel-2); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; color: var(--text); font-size: 0.76rem; }
+
+    /* Render Studio form styles */
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
+    .field input, .field select {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 0.9rem;
+    }
+    .preset-row { display: flex; gap: 6px; margin-top: 4px; }
+    .preset-btn { padding: 4px 9px; font-size: 0.76rem; }
+    .toggles {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      background: var(--panel-2);
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .toggle-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+    .render-status {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 0.88rem;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .seed-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+    }
+    .output-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .output-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+    .output-item:hover { border-color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>ClipSynth</span>
+      <span class="badge" id="progressBadge">Loading...</span>
+    </div>
+
+    <div class="mode-switch">
+      <button class="mode-btn active" id="modeValidateBtn" onclick="setMode('validate')">Validate Clips</button>
+      <button class="mode-btn" id="modeRenderBtn" onclick="setMode('render')">Render Studio</button>
+    </div>
+
+    <div class="tabs" id="validatorTabs">
+      <button class="tab active" data-filter="pending" onclick="setFilter('pending')">Pending (<span id="cntPending">0</span>)</button>
+      <button class="tab" data-filter="kept" onclick="setFilter('kept')">Kept (<span id="cntKept">0</span>)</button>
+      <button class="tab" data-filter="rejected" onclick="setFilter('rejected')">Rejected (<span id="cntRejected">0</span>)</button>
+      <button class="tab" data-filter="all" onclick="setFilter('all')">All</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ==================== VALIDATE MODE ==================== -->
+    <div id="validateView" class="grid-2">
+      <section class="card" id="playerCard">
+        <div class="video-wrap">
+          <video id="clipVideo" controls loop playsinline autoplay></video>
+          <div class="status-pill status-pending" id="statusPill">pending</div>
+        </div>
+
+        <div class="note-box">
+          <div>
+            <div class="note-big" id="noteDisplay">--</div>
+            <div class="note-sub" id="freqDisplay">-- Hz</div>
+          </div>
+          <div class="pitch-controls">
+            <button onclick="shiftNote(-12)" title="Down 1 octave (Down Arrow)">-1 Oct</button>
+            <button onclick="shiftNote(-1)" title="Down 1 semitone (-)">-1 st</button>
+            <button onclick="playRefTone()" title="Play reference pitch (T)">Ref Tone</button>
+            <button onclick="shiftNote(1)" title="Up 1 semitone (+)">+1 st</button>
+            <button onclick="shiftNote(12)" title="Up 1 octave (Up Arrow)">+1 Oct</button>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn-reject" onclick="decide('rejected')">✕ Reject (R / ←)</button>
+          <button class="btn-keep" onclick="decide('kept')">✓ Keep (K / →)</button>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <button onclick="step(-1)">← Prev</button>
+          <span id="clipCounter" style="color:var(--muted); font-size:0.88rem;">0 / 0</span>
+          <button onclick="step(1)">Next →</button>
+        </div>
+      </section>
+
+      <aside style="display:flex; flex-direction:column; gap:18px;">
+        <div class="card">
+          <div style="font-weight:700;">Clip Details</div>
+          <div class="meta-grid">
+            <div class="meta-item"><div class="meta-label">Source Video</div><div class="meta-val" id="metaSource">-</div></div>
+            <div class="meta-item"><div class="meta-label">Timestamp</div><div class="meta-val" id="metaTime">-</div></div>
+            <div class="meta-item"><div class="meta-label">Pitch Wobble</div><div class="meta-val" id="metaStd">-</div></div>
+            <div class="meta-item"><div class="meta-label">Tonality / Score</div><div class="meta-val" id="metaScore">-</div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="font-weight:700;">Verified Notes Library</div>
+          <div class="note-pills" id="keptNotesPills">
+            <span style="color:var(--muted); font-size:0.85rem;">No kept clips yet.</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="font-weight:700;">Keyboard Shortcuts</div>
+          <div class="shortcuts">
+            <kbd>K</kbd> or <kbd>→</kbd> Keep &nbsp;·&nbsp; <kbd>R</kbd> or <kbd>←</kbd> Reject<br/>
+            <kbd>↑</kbd> / <kbd>↓</kbd> Octave ±12 &nbsp;·&nbsp; <kbd>+</kbd> / <kbd>-</kbd> Semitone ±1<br/>
+            <kbd>T</kbd> Play reference sine tone<br/>
+            <kbd>Space</kbd> Replay clip &nbsp;·&nbsp; <kbd>Z</kbd> Undo last
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- ==================== RENDER STUDIO MODE ==================== -->
+    <div id="renderView" class="grid-render hidden">
+      <section class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div style="font-weight:700; font-size:1.05rem;">Song &amp; Render Settings</div>
+          <label style="cursor:pointer;">
+            <input type="file" id="midiUploadInput" accept=".mid,.midi" style="display:none" onchange="uploadMidi(event)" />
+            <span style="background:var(--panel-2); border:1px solid var(--border); padding:6px 11px; border-radius:8px; font-size:0.8rem; font-weight:600;">+ Upload .mid</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label>MIDI Song (from songs/)</label>
+          <select id="songSelect" onchange="onSongChanged()"></select>
+        </div>
+
+        <div class="field">
+          <label>MIDI Track</label>
+          <select id="trackSelect">
+            <option value="">Auto-pick main melody</option>
+          </select>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label>Start Time (seconds)</label>
+            <input type="number" id="startSecInput" value="0" min="0" step="1" placeholder="0" />
+          </div>
+          <div class="field">
+            <label>Clip Length (seconds, blank = full)</label>
+            <input type="number" id="maxSecInput" value="" min="1" step="1" placeholder="Full song" />
+            <div class="preset-row">
+              <button class="preset-btn" type="button" onclick="setMaxSec(15)">15s</button>
+              <button class="preset-btn" type="button" onclick="setMaxSec(30)">30s</button>
+              <button class="preset-btn" type="button" onclick="setMaxSec('')">Full</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label>Min Note (optional, e.g. G5)</label>
+            <input type="text" id="minNoteInput" placeholder="e.g. G5 to skip bass" />
+          </div>
+          <div class="field">
+            <label>Max Note (optional)</label>
+            <input type="text" id="maxNoteInput" placeholder="Leave blank" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label>Transpose (semitones, blank = auto)</label>
+            <input type="number" id="transposeInput" placeholder="Auto-fit octave" step="1" />
+          </div>
+          <div class="field">
+            <label>Legato Gap (seconds)</label>
+            <input type="number" id="legatoInput" value="0.65" min="0" max="2" step="0.05" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label>Seed (blank = random)</label>
+            <input type="number" id="seedInput" placeholder="Random" />
+          </div>
+          <div class="field">
+            <label>Output Filename</label>
+            <input type="text" id="outputNameInput" value="clipsynth_out.mp4" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>MIDI Backing Volume: <span id="backingVolLabel">25%</span></label>
+          <input type="range" id="backingVolInput" min="0" max="0.6" step="0.05" value="0.25"
+                 oninput="document.getElementById('backingVolLabel').textContent = Math.round(this.value*100)+'%'" />
+        </div>
+
+        <div class="toggles">
+          <label class="toggle-item"><input type="checkbox" id="chkTuneCents" checked /> Cents Auto-Tune</label>
+          <label class="toggle-item"><input type="checkbox" id="chkHarmonicEq" checked /> Harmonic EQ</label>
+          <label class="toggle-item"><input type="checkbox" id="chkMidiBacking" checked /> MIDI Backing Track</label>
+          <label class="toggle-item"><input type="checkbox" id="chkBeatZoom" checked /> Note-Hit Zoom</label>
+          <label class="toggle-item"><input type="checkbox" id="chkHud" checked /> Piano Note HUD</label>
+          <label class="toggle-item"><input type="checkbox" id="chkNoBlack" checked /> No Black Gaps</label>
+        </div>
+
+        <button class="btn-primary" id="renderBtn" onclick="startRender()">Render Video</button>
+      </section>
+
+      <section style="display:flex; flex-direction:column; gap:18px;">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="font-weight:700; font-size:1.05rem;">Preview</div>
+            <a id="downloadLink" href="#" download style="display:none; color:var(--accent); font-size:0.85rem; font-weight:600; text-decoration:none;">Download MP4</a>
+          </div>
+          <div class="video-wrap">
+            <video id="renderVideo" controls playsinline></video>
+          </div>
+          <div class="render-status" id="renderStatusBox">
+            <div id="renderStatusText" style="color:var(--muted);">Select a MIDI file and click Render.</div>
+            <div class="seed-banner hidden" id="seedBanner">
+              <span>Seed: <strong id="lastSeedVal">-</strong></span>
+              <button type="button" onclick="reuseLastSeed()">Use this seed</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="font-weight:700;">Recent Renders</div>
+            <button type="button" onclick="loadOutputs()" style="padding:4px 10px; font-size:0.78rem;">Refresh</button>
+          </div>
+          <div class="output-list" id="outputList">
+            <span style="color:var(--muted); font-size:0.84rem;">No rendered videos yet.</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const NOTE_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+    let appMode = "validate";
+    let allClips = [];
+    let filtered = [];
+    let currentIndex = 0;
+    let currentFilter = "pending";
+    let historyStack = [];
+    let audioCtx = null;
+    let lastRenderedSeed = null;
+    let pollTimer = null;
+
+    function setMode(mode) {
+      appMode = mode;
+      document.getElementById("validateView").classList.toggle("hidden", mode !== "validate");
+      document.getElementById("renderView").classList.toggle("hidden", mode !== "render");
+      document.getElementById("validatorTabs").classList.toggle("hidden", mode !== "validate");
+      document.getElementById("modeValidateBtn").classList.toggle("active", mode === "validate");
+      document.getElementById("modeRenderBtn").classList.toggle("active", mode === "render");
+
+      const clipVid = document.getElementById("clipVideo");
+      const renVid = document.getElementById("renderVideo");
+      if (mode === "render") {
+        clipVid.pause();
+        loadSongs();
+        loadOutputs();
+      } else {
+        renVid.pause();
+      }
+    }
+
+    function midiToHz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+    async function fetchClips(keepCurrentId = null) {
+      const res = await fetch("/api/clips");
+      const data = await res.json();
+      allClips = data.clips || [];
+      document.getElementById("cntPending").textContent = data.counts.pending;
+      document.getElementById("cntKept").textContent = data.counts.kept;
+      document.getElementById("cntRejected").textContent = data.counts.rejected;
+      document.getElementById("progressBadge").textContent =
+        `${data.counts.kept} kept · ${data.counts.pending} left`;
+      renderKeptNotes(data.kept_notes || {});
+      applyFilter(keepCurrentId);
+    }
+
+    function renderKeptNotes(keptNotes) {
+      const box = document.getElementById("keptNotesPills");
+      const entries = Object.entries(keptNotes).sort((a, b) => a[0].localeCompare(b[0]));
+      if (!entries.length) {
+        box.innerHTML = '<span style="color:var(--muted); font-size:0.85rem;">No kept clips yet.</span>';
+        return;
+      }
+      box.innerHTML = entries
+        .map(([note, count]) => `<div class="note-pill">${note}<span>×${count}</span></div>`)
+        .join("");
+    }
+
+    function setFilter(f) {
+      currentFilter = f;
+      document.querySelectorAll(".tab").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.filter === f);
+      });
+      currentIndex = 0;
+      applyFilter();
+    }
+
+    function applyFilter(keepCurrentId = null) {
+      filtered = currentFilter === "all"
+        ? [...allClips]
+        : allClips.filter(c => c.status === currentFilter);
+      if (keepCurrentId) {
+        const idx = filtered.findIndex(c => c.id === keepCurrentId);
+        if (idx >= 0) currentIndex = idx;
+      }
+      if (currentIndex >= filtered.length) currentIndex = Math.max(0, filtered.length - 1);
+      renderCurrent();
+    }
+
+    function renderCurrent() {
+      const video = document.getElementById("clipVideo");
+      const counter = document.getElementById("clipCounter");
+      if (!filtered.length) {
+        video.removeAttribute("src");
+        video.load();
+        document.getElementById("noteDisplay").textContent = "Done!";
+        document.getElementById("freqDisplay").textContent = "No clips in this tab";
+        document.getElementById("statusPill").textContent = "empty";
+        document.getElementById("statusPill").className = "status-pill";
+        document.getElementById("metaSource").textContent = "-";
+        document.getElementById("metaTime").textContent = "-";
+        document.getElementById("metaStd").textContent = "-";
+        document.getElementById("metaScore").textContent = "-";
+        counter.textContent = "0 / 0";
+        return;
+      }
+      const clip = filtered[currentIndex];
+      const url = `/previews/${encodeURIComponent(clip.preview_file)}`;
+      if (video.getAttribute("src") !== url) {
+        video.src = url;
+        if (appMode === "validate") video.play().catch(() => {});
+      }
+      const hz = midiToHz(clip.midi_note).toFixed(1);
+      document.getElementById("noteDisplay").textContent = clip.note_name;
+      document.getElementById("freqDisplay").textContent =
+        `${hz} Hz (detected ${clip.detected_note} · ${clip.detected_hz} Hz)`;
+      const pill = document.getElementById("statusPill");
+      pill.textContent = clip.status;
+      pill.className = `status-pill status-${clip.status}`;
+      document.getElementById("metaSource").textContent = clip.source_name;
+      document.getElementById("metaTime").textContent =
+        `${clip.start_sec.toFixed(2)}s (${clip.duration_sec.toFixed(2)}s)`;
+      document.getElementById("metaStd").textContent = `±${clip.pitch_std_semitones} st`;
+      document.getElementById("metaScore").textContent = `${clip.tonality} / ${clip.score}`;
+      counter.textContent = `${currentIndex + 1} / ${filtered.length}`;
+    }
+
+    async function decide(status) {
+      if (!filtered.length) return;
+      const clip = filtered[currentIndex];
+      historyStack.push({ id: clip.id, prevStatus: clip.status, prevMidi: clip.midi_note });
+      await fetch(`/api/clips/${encodeURIComponent(clip.id)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      if (currentFilter === "all") currentIndex = Math.min(filtered.length - 1, currentIndex + 1);
+      await fetchClips();
+    }
+
+    async function shiftNote(delta) {
+      if (!filtered.length) return;
+      const clip = filtered[currentIndex];
+      const nextMidi = Math.max(21, Math.min(108, clip.midi_note + delta));
+      await fetch(`/api/clips/${encodeURIComponent(clip.id)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ midi_note: nextMidi }),
+      });
+      await fetchClips(clip.id);
+      playRefTone();
+    }
+
+    async function undoLast() {
+      const last = historyStack.pop();
+      if (!last) return;
+      await fetch(`/api/clips/${encodeURIComponent(last.id)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: last.prevStatus, midi_note: last.prevMidi }),
+      });
+      await fetchClips(last.id);
+    }
+
+    function step(delta) {
+      if (!filtered.length) return;
+      currentIndex = (currentIndex + delta + filtered.length) % filtered.length;
+      renderCurrent();
+    }
+
+    function playRefTone() {
+      if (!filtered.length) return;
+      const clip = filtered[currentIndex];
+      const hz = midiToHz(clip.midi_note);
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.value = hz;
+      gain.gain.setValueAtTime(0.001, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.22, audioCtx.currentTime + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.55);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.58);
+    }
+
+    // ==================== RENDER STUDIO JS ====================
+
+    function setMaxSec(val) {
+      document.getElementById("maxSecInput").value = val;
+    }
+
+    async function loadSongs(selectSong = null) {
+      const res = await fetch("/api/songs");
+      const data = await res.json();
+      const sel = document.getElementById("songSelect");
+      const prev = selectSong || sel.value;
+      const songs = data.songs || [];
+      if (!songs.length) {
+        sel.innerHTML = '<option value="">No .mid files in songs/ — upload one!</option>';
+        return;
+      }
+      sel.innerHTML = songs.map(s => `<option value="${s}">${s}</option>`).join("");
+      if (prev && songs.includes(prev)) sel.value = prev;
+      await onSongChanged();
+    }
+
+    async function onSongChanged() {
+      const song = document.getElementById("songSelect").value;
+      if (!song) return;
+      const slug = song.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]+/g, "_").toLowerCase();
+      document.getElementById("outputNameInput").value = `${slug}_out.mp4`;
+
+      const res = await fetch(`/api/midi-inspect?song=${encodeURIComponent(song)}`);
+      const data = await res.json();
+      const tSel = document.getElementById("trackSelect");
+      let html = '<option value="">Auto-pick main melody</option>';
+      (data.tracks || []).forEach(t => {
+        if (t.note_count > 0) {
+          const drumTag = t.is_drums ? " [DRUMS]" : "";
+          html += `<option value="${t.track_index}">#${t.track_index} ${t.name} (${t.note_count} notes, ${t.min_note}..${t.max_note}, ${t.duration_sec}s)${drumTag}</option>`;
+        }
+      });
+      tSel.innerHTML = html;
+    }
+
+    async function uploadMidi(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/songs/upload", { method: "POST", body: fd });
+      const data = await res.json();
+      if (data.error) { alert(data.error); return; }
+      await loadSongs(data.song);
+      ev.target.value = "";
+    }
+
+    async function loadOutputs() {
+      const res = await fetch("/api/outputs");
+      const data = await res.json();
+      const box = document.getElementById("outputList");
+      const items = data.outputs || [];
+      if (!items.length) {
+        box.innerHTML = '<span style="color:var(--muted); font-size:0.84rem;">No rendered videos yet.</span>';
+        return;
+      }
+      box.innerHTML = items.map(it =>
+        `<div class="output-item" onclick="playOutput('${it.url}', '${it.name}')">
+          <span>${it.name}</span>
+          <span style="color:var(--muted);">${it.size_mb} MB</span>
+        </div>`
+      ).join("");
+    }
+
+    function playOutput(url, name) {
+      const v = document.getElementById("renderVideo");
+      const bustUrl = `${url}?t=${Date.now()}`;
+      v.src = bustUrl;
+      v.play().catch(() => {});
+      const dl = document.getElementById("downloadLink");
+      dl.href = url;
+      dl.download = name;
+      dl.style.display = "inline";
+    }
+
+    function reuseLastSeed() {
+      if (lastRenderedSeed !== null) {
+        document.getElementById("seedInput").value = lastRenderedSeed;
+      }
+    }
+
+    async function startRender() {
+      const btn = document.getElementById("renderBtn");
+      const statusText = document.getElementById("renderStatusText");
+      const seedBanner = document.getElementById("seedBanner");
+      btn.disabled = true;
+      btn.textContent = "Rendering...";
+      statusText.style.color = "var(--accent)";
+      statusText.textContent = "Starting render job...";
+      seedBanner.classList.add("hidden");
+
+      const payload = {
+        song: document.getElementById("songSelect").value,
+        track: document.getElementById("trackSelect").value,
+        start_seconds: document.getElementById("startSecInput").value,
+        max_seconds: document.getElementById("maxSecInput").value,
+        min_note: document.getElementById("minNoteInput").value,
+        max_note: document.getElementById("maxNoteInput").value,
+        transpose: document.getElementById("transposeInput").value,
+        legato_gap: document.getElementById("legatoInput").value,
+        seed: document.getElementById("seedInput").value,
+        output_name: document.getElementById("outputNameInput").value,
+        midi_backing_volume: document.getElementById("backingVolInput").value,
+        tune_cents: document.getElementById("chkTuneCents").checked,
+        harmonic_eq: document.getElementById("chkHarmonicEq").checked,
+        midi_backing: document.getElementById("chkMidiBacking").checked,
+        beat_zoom: document.getElementById("chkBeatZoom").checked,
+        show_note_hud: document.getElementById("chkHud").checked,
+        no_black_gaps: document.getElementById("chkNoBlack").checked,
+      };
+
+      const res = await fetch("/api/render", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        statusText.style.color = "var(--reject)";
+        statusText.textContent = "Error: " + (data.error || "Failed to start render");
+        btn.disabled = false;
+        btn.textContent = "Render Video";
+        return;
+      }
+
+      const jobId = data.job_id;
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
+        const sr = await fetch(`/api/render/status/${jobId}`);
+        const st = await sr.json();
+        statusText.textContent = st.message || st.status;
+        if (st.seed) {
+          lastRenderedSeed = st.seed;
+          document.getElementById("lastSeedVal").textContent = st.seed;
+          seedBanner.classList.remove("hidden");
+        }
+        if (st.status === "done") {
+          clearInterval(pollTimer);
+          statusText.style.color = "var(--keep)";
+          btn.disabled = false;
+          btn.textContent = "🎬 Render Motorcycle Video";
+          playOutput(st.output_url, st.output_file);
+          loadOutputs();
+        } else if (st.status === "error") {
+          clearInterval(pollTimer);
+          statusText.style.color = "var(--reject)";
+          btn.disabled = false;
+          btn.textContent = "🎬 Render Motorcycle Video";
+        }
+      }, 1000);
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (appMode !== "validate") return;
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
+      if (e.key === "k" || e.key === "K" || e.key === "ArrowRight") { e.preventDefault(); decide("kept"); }
+      else if (e.key === "r" || e.key === "R" || e.key === "ArrowLeft") { e.preventDefault(); decide("rejected"); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); shiftNote(12); }
+      else if (e.key === "ArrowDown") { e.preventDefault(); shiftNote(-12); }
+      else if (e.key === "+" || e.key === "=" || e.key === "]") { e.preventDefault(); shiftNote(1); }
+      else if (e.key === "-" || e.key === "[") { e.preventDefault(); shiftNote(-1); }
+      else if (e.key === "t" || e.key === "T") { e.preventDefault(); playRefTone(); }
+      else if (e.key === "z" || e.key === "Z") { e.preventDefault(); undoLast(); }
+      else if (e.key === " ") {
+        e.preventDefault();
+        const v = document.getElementById("clipVideo");
+        v.currentTime = 0;
+        v.play().catch(() => {});
+      }
+    });
+
+    fetchClips();
+  </script>
+</body>
+</html>

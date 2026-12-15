@@ -1,0 +1,28 @@
+# Python / virtualenvs
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Local media, workspace & outputs (never commit raw footage or renders)
+videos/
+songs/
+workspace/
+output/
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.wav
+*.mp3
+*.mid
+*.midi
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
